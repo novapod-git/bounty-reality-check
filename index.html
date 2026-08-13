@@ -1,0 +1,326 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Is This Bounty Real? — a reality check for open-source bounties</title>
+<meta name="description" content="Paste a GitHub issue URL. Get a reality score before you write any code: honeypot signals, competition, staleness, and whether anyone has ever been paid.">
+<style>
+  :root{
+    color-scheme: light;
+    --surface-1:#fcfcfb; --surface-2:#f2f2f0; --surface-3:#e9e9e6;
+    --text-primary:#0b0b0b; --text-secondary:#52514e; --text-muted:#75746f;
+    --line:#e2e2df;
+    --good:#1baf7a; --warn:#eda100; --bad:#d64545; --accent:#2a78d6;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      color-scheme: dark;
+      --surface-1:#1a1a19; --surface-2:#232322; --surface-3:#2c2c2a;
+      --text-primary:#ffffff; --text-secondary:#c3c2b7; --text-muted:#9b9a92;
+      --line:#33332f;
+      --good:#199e70; --warn:#c98500; --bad:#e05c5c; --accent:#3987e5;
+    }
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--surface-1);color:var(--text-primary);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;
+    line-height:1.6;font-size:15px}
+  .wrap{max-width:760px;margin:0 auto;padding:44px 20px 80px}
+  h1{font-size:26px;margin:0 0 6px;letter-spacing:-.3px}
+  .tag{color:var(--text-secondary);font-size:14.5px;margin:0 0 4px}
+  .why{color:var(--text-muted);font-size:13px;margin:0 0 26px}
+  .why a{color:var(--accent);text-decoration:none}
+  .why a:hover{text-decoration:underline}
+
+  .box{display:flex;gap:8px;margin-bottom:10px}
+  input[type=text]{flex:1;padding:12px 14px;border:1px solid var(--line);border-radius:9px;
+    background:var(--surface-2);color:var(--text-primary);font-size:14.5px;font-family:inherit}
+  input[type=text]:focus{outline:2px solid var(--accent);outline-offset:-1px;border-color:transparent}
+  button{padding:12px 20px;border:0;border-radius:9px;background:var(--accent);color:#fff;
+    font-size:14.5px;font-weight:600;cursor:pointer;font-family:inherit;white-space:nowrap}
+  button:hover{filter:brightness(1.07)}
+  button:disabled{opacity:.55;cursor:default}
+  .ex{font-size:12.5px;color:var(--text-muted);margin-bottom:26px}
+  .ex a{color:var(--accent);text-decoration:none;cursor:pointer}
+  .ex a:hover{text-decoration:underline}
+
+  .card{background:var(--surface-2);border:1px solid var(--line);border-radius:13px;
+    padding:20px 22px;margin-bottom:16px}
+  .verdict{display:flex;align-items:center;gap:14px;margin-bottom:4px}
+  .score{font-size:40px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+  .vlabel{font-size:19px;font-weight:700}
+  .vsub{font-size:13.5px;color:var(--text-secondary);margin-top:2px}
+  .meta{font-size:13px;color:var(--text-muted);margin:12px 0 0;padding-top:12px;border-top:1px solid var(--line);
+    word-break:break-word}
+  .meta b{color:var(--text-secondary);font-weight:600}
+
+  .flags{list-style:none;padding:0;margin:16px 0 0}
+  .flags li{display:flex;gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:14px;align-items:flex-start}
+  .flags li:first-child{border-top:0}
+  .ic{flex:0 0 18px;height:18px;margin-top:2px}
+  .ftext b{display:block;font-weight:600}
+  .ftext span{color:var(--text-secondary);font-size:13px}
+
+  .g{color:var(--good)} .w{color:var(--warn)} .b{color:var(--bad)} .m{color:var(--text-muted)}
+
+  details{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+  summary{cursor:pointer;font-size:14px;color:var(--text-secondary);font-weight:600}
+  details p, details li{font-size:13.5px;color:var(--text-secondary)}
+  details ul{padding-left:20px}
+  code{background:var(--surface-3);padding:1px 5px;border-radius:4px;font-size:12.5px}
+  .err{background:var(--surface-2);border:1px solid var(--bad);border-radius:11px;padding:14px 16px;
+    color:var(--text-primary);font-size:14px;margin-bottom:16px}
+  .foot{margin-top:38px;padding-top:16px;border-top:1px solid var(--line);
+    font-size:12.5px;color:var(--text-muted)}
+  .foot a{color:var(--accent);text-decoration:none}
+  .spin{display:inline-block;width:13px;height:13px;border:2px solid var(--text-muted);
+    border-top-color:transparent;border-radius:50%;animation:s .7s linear infinite;vertical-align:-2px}
+  @keyframes s{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Is this bounty real?</h1>
+<p class="tag">Paste a GitHub issue URL. Get a reality check <em>before</em> you write any code.</p>
+<p class="why">Built after spending a day mapping the 2026 bounty landscape by hand and finding that most of what
+looks like paid work isn't. Runs entirely in your browser against the public GitHub API — nothing is sent anywhere.</p>
+
+<div class="box">
+  <input type="text" id="url" placeholder="https://github.com/owner/repo/issues/123"
+         autocomplete="off" spellcheck="false">
+  <button id="go">Check</button>
+</div>
+<p class="ex">Try: <a data-u="https://github.com/xevrion-v2/agent-playground/issues/17">a known honeypot</a> ·
+<a data-u="https://github.com/tscircuit/jlcsearch/issues/61">an ordinary issue</a></p>
+
+<div id="out"></div>
+
+<details>
+  <summary>What it checks, and why</summary>
+  <p>Nine signals, each learned from a real specimen found in the wild:</p>
+  <ul>
+    <li><b>"AI agent friendly" labels</b> — in 2026 this is a bait marker far more often than an invitation. The specimen: a repo openly named <code>agent-playground</code> offering $1,000 to "calculate the exact value of PI" — a mathematically impossible task — tagged <em>Suitable for autonomous AI agents</em>.</li>
+    <li><b>Impossible or nonsense tasks</b> — asking for the exact value of an irrational number, "solve P vs NP", etc. If the task can't be completed, the bounty is never paid.</li>
+    <li><b>Duplicate-issue farms</b> — one repo with thousands of near-identical bounties, often re-filed with "reissue via #N". Engagement farming, not work.</li>
+    <li><b>Comment pile-ups</b> — 100+ comments on a small task means dozens of claimants ahead of you. One specimen had 1,402.</li>
+    <li><b>Repo has no track record</b> — 0 stars, 0 forks, days old. Nobody has ever been paid by this repo.</li>
+    <li><b>No external contributions ever</b> — if no outside PR has ever merged, the "pay on merge" promise is untested.</li>
+    <li><b>Stale listing</b> — open bounties sitting for months are usually abandoned programs, not opportunities. One of the two remaining open bounties on a major project had been sitting for 38 months.</li>
+    <li><b>Closed / already assigned</b> — obvious, and still the most common wasted trip.</li>
+    <li><b>Payment terms named</b> — a specific amount and a specific rail is weak positive evidence; vagueness is a negative.</li>
+  </ul>
+  <p><b>What it cannot tell you:</b> whether a human being will actually send money. No public signal proves that.
+  The best this does is stop you burning a day on the listings that were never going to pay.</p>
+</details>
+
+<p class="foot">
+  Runs client-side against <code>api.github.com</code>. Unauthenticated GitHub search allows ~10 requests/minute;
+  if you hit a limit, wait a moment. No tracking, no backend, no account.
+  <br>MIT licensed. Heuristics are opinionated and will produce false positives — read the flags, not just the number.
+</p>
+
+</div>
+
+<script>
+const $ = s => document.querySelector(s);
+const out = $('#out'), input = $('#url'), go = $('#go');
+
+document.querySelectorAll('.ex a').forEach(a =>
+  a.addEventListener('click', e => { e.preventDefault(); input.value = a.dataset.u; check(); }));
+go.addEventListener('click', check);
+input.addEventListener('keydown', e => { if (e.key === 'Enter') check(); });
+
+const DAY = 86400000;
+const IMPOSSIBLE = [
+  /exact value of\s+(pi|pie|π)/i,
+  /\bp\s*(vs\.?|versus)\s*np\b/i,
+  /every decimal (place|point)/i,
+  /infinite (precision|decimals)/i,
+  /solve.*halting problem/i
+];
+
+function esc(s){ return String(s ?? '').replace(/[&<>"']/g, c =>
+  ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+
+async function gh(path){
+  const r = await fetch('https://api.github.com' + path,
+    { headers: { 'Accept': 'application/vnd.github+json' } });
+  if (r.status === 403 || r.status === 429)
+    throw new Error('GitHub rate limit reached (unauthenticated requests are limited). Wait a minute and try again.');
+  if (r.status === 404) throw new Error('Not found — check the URL, or the repo may be private.');
+  if (!r.ok) throw new Error('GitHub returned ' + r.status);
+  return r.json();
+}
+
+function parse(u){
+  const m = String(u).trim().match(/github\.com\/([^\/\s]+)\/([^\/\s]+)\/(?:issues|pull)\/(\d+)/i);
+  return m ? { owner: m[1], repo: m[2], num: m[3] } : null;
+}
+
+async function check(){
+  const p = parse(input.value);
+  if (!p){
+    out.innerHTML = '<div class="err">That doesn\'t look like a GitHub issue URL. Expected something like ' +
+      '<code>https://github.com/owner/repo/issues/123</code></div>';
+    return;
+  }
+  go.disabled = true;
+  out.innerHTML = '<div class="card"><span class="spin"></span> &nbsp;Checking…</div>';
+
+  try {
+    const [issue, repo] = await Promise.all([
+      gh(`/repos/${p.owner}/${p.repo}/issues/${p.num}`),
+      gh(`/repos/${p.owner}/${p.repo}`)
+    ]);
+
+    // Best-effort: has this repo ever merged an outside PR?
+    let externalMerged = null;
+    try {
+      const pulls = await gh(`/repos/${p.owner}/${p.repo}/pulls?state=closed&per_page=30`);
+      externalMerged = pulls.filter(pr =>
+        pr.merged_at && pr.user && pr.user.login.toLowerCase() !== p.owner.toLowerCase()).length;
+    } catch(_) { /* rate limit — leave unknown */ }
+
+    render(analyse(issue, repo, externalMerged), issue, repo, p);
+  } catch (e){
+    out.innerHTML = '<div class="err">' + esc(e.message) + '</div>';
+  } finally {
+    go.disabled = false;
+  }
+}
+
+function analyse(issue, repo, externalMerged){
+  const F = [];
+  const add = (level, title, detail, delta) => F.push({ level, title, detail, delta });
+
+  const labels = (issue.labels || []).map(l => (l.name || '').toLowerCase());
+  const body = issue.body || '';
+  const hay = (issue.title + ' ' + body).toLowerCase();
+  const ageDays = (Date.now() - new Date(issue.created_at)) / DAY;
+  const repoAgeDays = (Date.now() - new Date(repo.created_at)) / DAY;
+
+  // 1. state
+  if (issue.state === 'closed')
+    add('bad', 'This issue is closed', 'Whatever the bounty was, it is not open.', -40);
+  else if (issue.assignee)
+    add('warn', 'Already assigned to ' + esc(issue.assignee.login),
+        'Someone else is formally on it. Working on it anyway is usually wasted effort.', -25);
+
+  // 2. AI-bait labels
+  const bait = labels.filter(l => /ai[\s\-_]*agent|agent[\s\-_]*friendly|autonomous/.test(l));
+  if (bait.length)
+    add('bad', 'Labelled for AI agents',
+        'Labels: ' + bait.map(esc).join(', ') + '. In 2026 this marks bait far more often than genuine work.', -30);
+
+  // 3. impossible task
+  if (IMPOSSIBLE.some(re => re.test(hay)))
+    add('bad', 'The task looks impossible as stated',
+        'Impossible tasks can never be completed, so the bounty can never be claimed. Classic honeypot shape.', -45);
+
+  // 4. duplicate farm
+  if (/reissue via|re-?issue #|duplicate of #/i.test(body) && repo.open_issues_count > 300)
+    add('bad', 'Looks like a duplicate-issue farm',
+        `This repo has ${repo.open_issues_count} open issues and this one is a re-file. Engagement farming, not work.`, -35);
+  else if (repo.open_issues_count > 800 && repo.stargazers_count < 500)
+    add('warn', 'Unusually many open issues (' + repo.open_issues_count + ') for a repo this small',
+        'High issue counts on a project with almost no audience often indicate automated issue generation.', -12);
+
+  // 5. crowding
+  if (issue.comments >= 100)
+    add('bad', issue.comments + ' comments',
+        'A crowd this size on one task means dozens of claimants ahead of you.', -30);
+  else if (issue.comments >= 25)
+    add('warn', issue.comments + ' comments',
+        'Meaningful competition. Read the thread before starting — someone may already have a PR open.', -14);
+  else if (issue.comments === 0)
+    add('good', 'No comments yet', 'Nobody has claimed it publicly. Genuine first-mover position — if it is real.', 6);
+
+  // 6. repo track record
+  const noTrack = repo.stargazers_count === 0 && repo.forks_count === 0;
+  if (noTrack && repoAgeDays < 60)
+    add('bad', 'Brand-new repo with no audience',
+        `Created ${Math.round(repoAgeDays)} days ago; 0 stars, 0 forks. No evidence anyone has ever been paid here.`, -25);
+  else if (noTrack)
+    add('warn', 'No stars, no forks',
+        'No community signal at all. Payment promise is entirely on trust.', -15);
+  else
+    add('good', `${repo.stargazers_count} stars · ${repo.forks_count} forks`,
+        'The project has a real audience, which is weak positive evidence it can be held to its word.', 8);
+
+  // 7. external contributions
+  if (externalMerged === 0)
+    add('warn', 'No outside pull request has ever merged',
+        'Sampled the last 30 closed PRs and found none merged from an outside contributor. "Pay on merge" is untested here.', -18);
+  else if (externalMerged > 0)
+    add('good', `${externalMerged} merged PRs from outside contributors`,
+        'Outside work does get merged here. That is the single best public signal available.', 14);
+
+  // 8. staleness — capped, because this is the most misleading case:
+  // a first-rate project whose bounty programme quietly died still scores well on every other signal.
+  let cap = 100;
+  if (issue.state === 'open' && ageDays > 365){
+    add('bad', `Open for ${Math.round(ageDays / 30)} months`,
+        'A bounty nobody has claimed in over a year is an abandoned programme, however good the project is. ' +
+        'Score is capped for this reason.', -22);
+    cap = 45;
+  }
+  else if (issue.state === 'open' && ageDays > 180)
+    add('bad', `Open for ${Math.round(ageDays / 30)} months`,
+        'Long-open bounties are usually abandoned programmes rather than opportunities.', -22);
+  else if (issue.state === 'open' && ageDays > 60)
+    add('warn', `Open for ${Math.round(ageDays)} days`,
+        'Going stale. Check whether the maintainer is still responsive before investing.', -10);
+
+  // 9. payment terms
+  const money = body.match(/(?:\$|usd\s?|€)\s?\d[\d,.]*/i);
+  const rail = /usdc|xmr|monero|stripe|paypal|algora|opire|polar\.sh|base\b|\/bounty\b|\/tip\b/i.test(body);
+  if (money && rail)
+    add('good', 'Names an amount and a payment rail',
+        `Found "${esc(money[0])}" plus a named payment method. Specific terms are weak positive evidence.`, 10);
+  else if (money)
+    add('warn', 'Amount named, but no payment method',
+        `Found "${esc(money[0])}" with no rail specified. Ask how and when before starting.`, -6);
+  else
+    add('m', 'No payment terms found in the issue body',
+        'The money may be in a comment or an external platform — verify before starting.', 0);
+
+  let score = 55 + F.reduce((a, f) => a + f.delta, 0);
+  score = Math.max(0, Math.min(cap, Math.round(score)));
+  return { score, flags: F };
+}
+
+function render(r, issue, repo, p){
+  const v = r.score >= 65 ? { l: 'Plausible', c: 'g',
+        s: 'Nothing disqualifying found. Still confirm scope and payment with the maintainer before you write code.' }
+    : r.score >= 40 ? { l: 'Proceed with caution', c: 'w',
+        s: 'Mixed signals. Ask for an explicit assignment and payment terms in writing first.' }
+    : { l: 'Probably not worth it', c: 'b',
+        s: 'Multiple bad signals. The likeliest outcome is unpaid work.' };
+
+  const icon = lv => lv === 'good' ? '<svg class="ic g" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M4 10.5l4 4 8-9" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+    : lv === 'warn' ? '<svg class="ic w" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M10 3.5l7 13H3z" stroke-linejoin="round"/><path d="M10 8.5v3.2M10 14.2v.1" stroke-linecap="round"/></svg>'
+    : lv === 'bad' ? '<svg class="ic b" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l8 8M14 6l-8 8" stroke-linecap="round"/></svg>'
+    : '<svg class="ic m" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="10" cy="10" r="7"/><path d="M10 6.6v.1M10 9.5v4" stroke-linecap="round"/></svg>';
+
+  out.innerHTML = `
+    <div class="card">
+      <div class="verdict">
+        <div class="score ${v.c}">${r.score}</div>
+        <div><div class="vlabel ${v.c}">${v.l}</div><div class="vsub">${v.s}</div></div>
+      </div>
+      <ul class="flags">
+        ${r.flags.map(f => `<li>${icon(f.level)}<div class="ftext"><b>${f.title}</b><span>${f.detail}</span></div></li>`).join('')}
+      </ul>
+      <p class="meta">
+        <b>${esc(issue.title)}</b><br>
+        ${esc(p.owner)}/${esc(p.repo)} #${esc(p.num)} · opened by ${esc(issue.user?.login)} ·
+        ${new Date(issue.created_at).toISOString().slice(0,10)} ·
+        <a href="${esc(issue.html_url)}" target="_blank" rel="noopener noreferrer" style="color:var(--accent)">open on GitHub ↗</a>
+      </p>
+    </div>`;
+}
+</script>
+</body>
+</html>
